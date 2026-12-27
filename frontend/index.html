@@ -1,0 +1,290 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Twiggy Genie | Food Ordering Assistant</title>
+    <style>
+        * {
+            box-sizing: border-box
+        }
+
+        body {
+            margin: 0;
+            font-family: Arial, sans-serif;
+            background: #f4f6f8;
+            color: #20242a
+        }
+
+        .app {
+            max-width: 850px;
+            margin: 35px auto;
+            padding: 20px
+        }
+
+        header {
+            background: #173f35;
+            color: white;
+            padding: 22px;
+            border-radius: 15px 15px 0 0
+        }
+
+        header h1 {
+            margin: 0 0 7px
+        }
+
+        header p {
+            margin: 0;
+            color: #d5e8df
+        }
+
+        .panel {
+            background: white;
+            padding: 18px;
+            border: 1px solid #e5e7eb
+        }
+
+        .settings {
+            display: flex;
+            gap: 10px;
+            flex-wrap: wrap
+        }
+
+        .settings input,
+        .settings select {
+            padding: 11px;
+            border: 1px solid #ccc;
+            border-radius: 7px;
+            flex: 1;
+            min-width: 130px
+        }
+
+        button {
+            border: 0;
+            border-radius: 8px;
+            padding: 12px 17px;
+            background: #176b50;
+            color: white;
+            cursor: pointer
+        }
+
+        button:disabled {
+            opacity: .5;
+            cursor: not-allowed
+        }
+
+        #chat {
+            height: 420px;
+            overflow-y: auto;
+            padding: 18px;
+            background: #f9fafb;
+            border: 1px solid #e5e7eb
+        }
+
+        .msg {
+            padding: 12px 15px;
+            border-radius: 12px;
+            margin: 10px 0;
+            max-width: 85%;
+            white-space: pre-wrap;
+            line-height: 1.5
+        }
+
+        .bot {
+            background: #e6f2ec;
+            margin-right: auto
+        }
+
+        .user {
+            background: #dce9ff;
+            margin-left: auto
+        }
+
+        #composer {
+            display: flex;
+            gap: 10px;
+            padding: 15px;
+            background: white;
+            border: 1px solid #e5e7eb
+        }
+
+        #message {
+            flex: 1;
+            min-width: 0;
+            padding: 13px;
+            border: 1px solid #ccc;
+            border-radius: 8px
+        }
+
+        .status {
+            font-size: 13px;
+            color: #65716c;
+            margin-top: 10px
+        }
+
+        .menu {
+            margin-top: 8px
+        }
+
+        .menu button {
+            margin: 4px;
+            background: #e7f2ec;
+            color: #174b39
+        }
+
+        @media(max-width:600px) {
+            .app {
+                margin: 0;
+                padding: 0
+            }
+
+            .settings {
+                flex-direction: column
+            }
+
+            #chat {
+                height: 55vh
+            }
+        }
+    </style>
+</head>
+
+<body>
+    <div class="app">
+        <header>
+            <h1>🌿 Twiggy Genie</h1>
+            <p>Your AI food ordering assistant</p>
+        </header>
+
+        <section class="panel">
+            <strong>Your food preferences</strong>
+            <div class="settings" style="margin-top:12px">
+                <select id="diet">
+                    <option value="veg">Vegetarian</option>
+                    <option value="jain">Jain</option>
+                    <option value="eggetarian">Eggetarian</option>
+                    <option value="nonveg">Non-vegetarian</option>
+                </select>
+                <input id="allergens" placeholder="Allergens (e.g. peanuts, dairy)">
+                <input id="city" value="Pune" placeholder="City">
+                <input id="address" placeholder="Delivery address">
+                <input id="budget" type="number" value="500" min="1" placeholder="Budget ₹">
+                <button id="start" onclick="startChat()">Start ordering</button>
+            </div>
+            <div class="status" id="status">Set your preferences and start a chat.</div>
+        </section>
+
+        <div id="chat">
+            <div class="msg bot">Hello! I'm Twiggy Genie. Start ordering to discover restaurants and food.</div>
+        </div>
+
+        <div id="composer">
+            <input id="message" placeholder="Choose a restaurant or tell me what you want..." disabled>
+            <button id="send" onclick="sendMessage()" disabled>Send</button>
+        </div>
+    </div>
+
+    <script>
+        let token = "";
+
+        function addMessage(text, type) {
+            const chat = document.getElementById("chat");
+            const div = document.createElement("div");
+            div.className = "msg " + type;
+            div.textContent = text;
+            chat.appendChild(div);
+            chat.scrollTop = chat.scrollHeight;
+        }
+
+        async function startChat() {
+            const button = document.getElementById("start");
+            button.disabled = true;
+
+            try {
+                const profile = {
+                    diet: document.getElementById("diet").value,
+                    allergens: document.getElementById("allergens").value
+                        .split(",").map(x => x.trim().toLowerCase()).filter(Boolean),
+                    city: document.getElementById("city").value.trim(),
+                    address: document.getElementById("address").value.trim() || null,
+                    budget: Number(document.getElementById("budget").value)
+                };
+
+                if (!profile.city || !profile.budget || profile.budget <= 0) {
+                    throw new Error("Enter a valid city and budget.");
+                }
+
+                const response = await fetch("/api/eval/token", {
+                    method: "POST",
+                    headers: { "Content-Type": "application/json" },
+                    body: JSON.stringify(profile)
+                });
+
+                const data = await response.json();
+                if (!response.ok) throw new Error(data.detail || "Could not start session.");
+
+                token = data.token;
+                document.getElementById("message").disabled = false;
+                document.getElementById("send").disabled = false;
+                document.getElementById("status").textContent =
+                    "Connected • " + profile.city + " • " + profile.diet;
+
+                addMessage("Your preferences are ready. Let's find something delicious!", "bot");
+                await sendText("I want to order food");
+            } catch (error) {
+                document.getElementById("status").textContent = error.message;
+            } finally {
+                button.disabled = false;
+            }
+        }
+
+        async function sendText(message) {
+            addMessage(message, "user");
+
+            try {
+                const response = await fetch("/api/chat", {
+                    method: "POST",
+                    headers: {
+                        "Content-Type": "application/json",
+                        "Authorization": "Bearer " + token
+                    },
+                    body: JSON.stringify({ message })
+                });
+
+                const data = await response.json();
+                if (!response.ok) throw new Error(data.detail || "Chat request failed.");
+
+                addMessage(data.reply || "I couldn't process that request.", "bot");
+
+                if (data.menu) {
+                    const chat = document.getElementById("chat");
+                    const menu = document.createElement("div");
+                    menu.className = "msg bot";
+                    menu.textContent = data.menu.map(
+                        d => `${d.name} — ₹${d.price} (ID: ${d.id})`
+                    ).join("\n");
+                    chat.appendChild(menu);
+                    chat.scrollTop = chat.scrollHeight;
+                }
+            } catch (error) {
+                addMessage("Error: " + error.message, "bot");
+            }
+        }
+
+        async function sendMessage() {
+            const input = document.getElementById("message");
+            const message = input.value.trim();
+            if (!message || !token) return;
+
+            input.value = "";
+            await sendText(message);
+        }
+
+        document.getElementById("message").addEventListener("keydown", e => {
+            if (e.key === "Enter") sendMessage();
+        });
+    </script>
+</body>
+
+</html>
